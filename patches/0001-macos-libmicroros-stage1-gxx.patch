@@ -1,0 +1,13 @@
+diff --git a/libmicroros.mk b/libmicroros.mk
+index d1be495..33665f2 100644
+--- a/libmicroros.mk
++++ b/libmicroros.mk
+@@ -40,7 +40,7 @@ $(EXTENSIONS_DIR)/micro_ros_dev/install:
+ 	git clone -b rolling https://github.com/ament/ament_index src/ament_index; \
+ 	touch src/ament_cmake_ros/rmw_test_fixture_implementation/COLCON_IGNORE; \
+ 	touch src/ament_cmake_ros/rmw_test_fixture/COLCON_IGNORE; \
+-	colcon build --cmake-args -DBUILD_TESTING=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=gcc;
++	colcon build --cmake-args -DBUILD_TESTING=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++;
+ 
+ # ros2/rosidl needs to be pinned to an older version as ros2/rosidl#942 added rosidl_buffer as
+ # a dependency for various rosidl packages and we can't build it currently.

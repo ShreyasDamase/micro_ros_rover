@@ -1,0 +1,13 @@
+# Non-secret project defaults (used when sdkconfig doesn't exist yet).
+# Wi-Fi SSID/password and the Agent IP are set locally with `idf.py menuconfig`
+# and live only in the git-ignored sdkconfig.
+
+# Board has 4 MB flash
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+# App slot 1500K (micro-ROS + Wi-Fi app ≈ 760 KB)
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# micro-ROS over Wi-Fi (UDP) to the Agent
+CONFIG_MICRO_ROS_ESP_NETIF_WLAN=y
+CONFIG_MICRO_ROS_AGENT_PORT="8888"

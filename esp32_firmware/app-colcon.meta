@@ -1,0 +1,9 @@
+{
+  "names": {
+    "microxrcedds_client": {
+      "cmake-args": [
+        "-DUCLIENT_MIN_HEARTBEAT_TIME_INTERVAL=100"
+      ]
+    }
+  }
+}

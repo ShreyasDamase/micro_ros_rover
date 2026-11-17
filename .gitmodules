@@ -1,0 +1,5 @@
+[submodule "esp32_firmware/components/micro_ros_espidf_component"]
+	path = esp32_firmware/components/micro_ros_espidf_component
+	url = https://github.com/micro-ROS/micro_ros_espidf_component
+	branch = rolling
+	ignore = dirty
