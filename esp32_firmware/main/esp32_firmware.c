@@ -9,11 +9,15 @@
 #include <std_msgs/msg/int32.h>
 
 #include <rclc/executor.h>
-
-
+#include <geometry_msgs/msg/twist.h>
+#include "motors.h"
 static const char *TAG = "rover";
 static rcl_publisher_t publisher;
 static std_msgs__msg__Int32 counter_msgs;
+static geometry_msgs__msg__Twist cmd_msg;
+
+static void cmd_vel_cb(const void *msgin);
+
 #define CHECK(fn) { rcl_ret_t rc = fn; if (rc != RCL_RET_OK) { \
     ESP_LOGE(TAG, "%s failed rc=%d", #fn, (int)rc); vTaskDelete(NULL); } }
 
@@ -21,9 +25,17 @@ static void micro_ros_task(void *arg);
 
 static void timer_cb(rcl_timer_t *timer, int64_t last_call_time, uintptr_t arg);
 
+/*==========APP MAIN==============*/
 void app_main(void) {
     ESP_ERROR_CHECK(uros_network_interface_initialize());
     xTaskCreate(micro_ros_task, "uros_task", 16000,NULL, 5,NULL);
+
+    motors_init();
+     motors_set(0.5f, 0.5f);  vTaskDelay(pdMS_TO_TICKS(2000));   // both forward
+    motors_set(-0.5f,-0.5f); vTaskDelay(pdMS_TO_TICKS(5000));   // both reverse
+     motors_set(0.5f, 0.0f);  vTaskDelay(pdMS_TO_TICKS(2000));   // left only
+    motors_set(0.0f, 0.5f);  vTaskDelay(pdMS_TO_TICKS(2000));   // right only
+    motors_stop();
 }
 
 static void micro_ros_task(void *arg) {
@@ -49,9 +61,14 @@ static void micro_ros_task(void *arg) {
     ));
     rcl_timer_t timer;
     CHECK(rclc_timer_init_default2(&timer,&suppot,RCL_MS_TO_NS(1000),timer_cb,true));
+    rcl_subscription_t cmd_sub;
+    CHECK(rclc_subscription_init_default(&cmd_sub,&node,ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs,msg,Twist),"cmd_vel"))
     rclc_executor_t executor = rclc_executor_get_zero_initialized_executor();
-    CHECK(rclc_executor_init(&executor,&suppot.context,1,&allocator));
+
+
+    CHECK(rclc_executor_init(&executor,&suppot.context,2,&allocator));
     CHECK(rclc_executor_add_timer(&executor,&timer));
+    CHECK(rclc_executor_add_subscription(&executor,&cmd_sub,&cmd_msg,&cmd_vel_cb,ON_NEW_DATA));
 
     while (1) {
         rclc_executor_spin_some(&executor,RCL_MS_TO_NS(100));
@@ -65,4 +82,10 @@ static void timer_cb(rcl_timer_t *timer, int64_t last_call_time, uintptr_t arg) 
     if (rc != RCL_RET_OK)
         ESP_LOGW(TAG, "published failed rc=%d", (int)rc);
     counter_msgs.data++;
+}
+
+
+static void cmd_vel_cb(const void *msgin) {
+    const geometry_msgs__msg__Twist *m = (const geometry_msgs__msg__Twist *) msgin;
+    ESP_LOGI(TAG, "cmd_vel:linear.x=%.2f angular.z=%.2f", m->linear.x, m->angular.z);
 }
