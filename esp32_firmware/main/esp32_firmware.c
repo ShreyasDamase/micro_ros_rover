@@ -11,15 +11,26 @@
 #include <rclc/executor.h>
 #include <geometry_msgs/msg/twist.h>
 #include "motors.h"
+#include <math.h>
+
+#define TRACK_L 0.165f
+#define V_MAX 0.5f
+#define CMD_TIMEOUT_MS 500
+
+
+#define CHECK(fn) { rcl_ret_t rc = fn; if (rc != RCL_RET_OK) { \
+    ESP_LOGE(TAG, "%s failed rc=%d", #fn, (int)rc); vTaskDelete(NULL); } }
 static const char *TAG = "rover";
 static rcl_publisher_t publisher;
 static std_msgs__msg__Int32 counter_msgs;
 static geometry_msgs__msg__Twist cmd_msg;
+static volatile float g_v = 0.0f, g_w = 0.0f;
+static volatile TickType_t g_last_cmd = 0;
+
+static void control_task(void *arg);
 
 static void cmd_vel_cb(const void *msgin);
 
-#define CHECK(fn) { rcl_ret_t rc = fn; if (rc != RCL_RET_OK) { \
-    ESP_LOGE(TAG, "%s failed rc=%d", #fn, (int)rc); vTaskDelete(NULL); } }
 
 static void micro_ros_task(void *arg);
 
@@ -27,15 +38,11 @@ static void timer_cb(rcl_timer_t *timer, int64_t last_call_time, uintptr_t arg);
 
 /*==========APP MAIN==============*/
 void app_main(void) {
+    motors_init();
     ESP_ERROR_CHECK(uros_network_interface_initialize());
     xTaskCreate(micro_ros_task, "uros_task", 16000,NULL, 5,NULL);
 
-    motors_init();
-     motors_set(0.5f, 0.5f);  vTaskDelay(pdMS_TO_TICKS(2000));   // both forward
-    motors_set(-0.5f,-0.5f); vTaskDelay(pdMS_TO_TICKS(5000));   // both reverse
-     motors_set(0.5f, 0.0f);  vTaskDelay(pdMS_TO_TICKS(2000));   // left only
-    motors_set(0.0f, 0.5f);  vTaskDelay(pdMS_TO_TICKS(2000));   // right only
-    motors_stop();
+    xTaskCreate(control_task, "control", 4096,NULL, 6,NULL);
 }
 
 static void micro_ros_task(void *arg) {
@@ -87,5 +94,28 @@ static void timer_cb(rcl_timer_t *timer, int64_t last_call_time, uintptr_t arg) 
 
 static void cmd_vel_cb(const void *msgin) {
     const geometry_msgs__msg__Twist *m = (const geometry_msgs__msg__Twist *) msgin;
+    g_v = m->linear.x;
+    g_w = m->angular.z;
+    g_last_cmd = xTaskGetTickCount();
+
     ESP_LOGI(TAG, "cmd_vel:linear.x=%.2f angular.z=%.2f", m->linear.x, m->angular.z);
+}
+
+
+static void control_task(void *arg) {
+    while (1) {
+        if (xTaskGetTickCount() - g_last_cmd > pdMS_TO_TICKS(CMD_TIMEOUT_MS)) {
+            motors_stop();
+        } else {
+            float vl = g_v - g_w * TRACK_L / 2.0f;
+            float vr = g_v + g_w * TRACK_L / 2.0f;
+            float s = fmaxf(fabsf(vl), fabsf(vr)) / V_MAX;
+            if (s > 1.0f) {
+                vl /= s;
+                vr /= s;
+            }
+            motors_set(vl / V_MAX, vr / V_MAX);
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
 }
