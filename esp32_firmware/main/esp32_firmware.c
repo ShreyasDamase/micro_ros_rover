@@ -14,10 +14,10 @@
 #include <math.h>
 
 #define TRACK_L 0.165f
-#define V_MAX 0.5f
+#define V_MAX 0.75f
+#define D_MIN 0.36f
+
 #define CMD_TIMEOUT_MS 500
-
-
 #define CHECK(fn) { rcl_ret_t rc = fn; if (rc != RCL_RET_OK) { \
     ESP_LOGE(TAG, "%s failed rc=%d", #fn, (int)rc); vTaskDelete(NULL); } }
 static const char *TAG = "rover";
@@ -26,6 +26,8 @@ static std_msgs__msg__Int32 counter_msgs;
 static geometry_msgs__msg__Twist cmd_msg;
 static volatile float g_v = 0.0f, g_w = 0.0f;
 static volatile TickType_t g_last_cmd = 0;
+
+static float deadband(float u);
 
 static void control_task(void *arg);
 
@@ -114,8 +116,15 @@ static void control_task(void *arg) {
                 vl /= s;
                 vr /= s;
             }
-            motors_set(vl / V_MAX, vr / V_MAX);
+            motors_set(deadband(vl / V_MAX), deadband(vr / V_MAX));
         }
         vTaskDelay(pdMS_TO_TICKS(50));
     }
+}
+
+
+static float deadband(float u) {
+    if (fabsf(u) < 0.01f) return 0.0f;
+    float m = D_MIN + fabsf(u) * (1.0f - D_MIN);
+    return (u > 0) ? m : -m;
 }
