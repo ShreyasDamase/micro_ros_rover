@@ -1,0 +1,116 @@
+# Parameters of the whole rover (launch/rover.launch.py, namespace /rover).
+# Robot calibration (ESP32 firmware): V_MAX 0.75 m/s, D_MIN 0.36 duty, TRACK_L 0.165 m.
+# In-place turn wheel speed = w * 0.165 / 2  ->  1.5 rad/s = 0.124 m/s = duty 0.47 (0.5 rad/s stalls).
+
+/rover/color_detector:
+  ros__parameters:
+    object_size: 0.057          # m — Rubik's cube face (pinhole distance estimate)
+    min_area: 400.0             # px^2
+    # only CUBES count: same-coloured bags/chairs/walls are ignored (shape check per blob)
+    cube_only: true
+    cube_max_aspect: 1.8        # bounding box longer/shorter side (square face = 1.0)
+    cube_min_fill: 0.55         # blob area / box area (solid square ~0.8)
+    cube_reject_border: true    # cut off by the image edge -> size (distance) unknown -> ignore
+    publish_debug: true         # /rover/color_debug_image/compressed in Foxglove
+    # HSV [min, max] per colour (OpenCV: H 0-179, S/V 0-255) — measure with hsv_tuner (key 'p').
+    # White is not detected (white floor). Red hue is fixed to 0-7 + 170-179.
+    red_s: [120, 255]
+    red_v: [70, 255]
+    orange_h: [8, 22]
+    orange_s: [120, 255]
+    orange_v: [100, 255]
+    yellow_h: [23, 35]
+    yellow_s: [100, 255]
+    yellow_v: [120, 255]
+    green_h: [36, 85]
+    green_s: [80, 255]
+    green_v: [60, 255]
+    blue_h: [86, 128]
+    blue_s: [100, 255]
+    blue_v: [60, 255]
+    fallback_fx: 596.43         # used only until camera_info arrives
+    fallback_fy: 596.43
+    fallback_cx: 306.46
+    fallback_cy: 232.0
+
+/rover/obstacle_detector:
+  ros__parameters:
+    # corridor = only the floor CLOSE to the robot (rows 75..98%). 0.60 also saw the far wooden floor
+    # of the next room through the doorway (not an obstacle, just not white) -> constant false alarms.
+    roi_top: 0.75
+    roi_bottom: 0.98
+    corridor_width: 0.50        # middle 50% of the width
+    learn_floor: true           # measure the real floor at startup (corridor must be clear for ~1 s)
+    learn_frames: 30            # frames to average (~1 s)
+    floor_s_max: 50             # fallback only (replaced by the learned floor)
+    floor_v_min: 120
+    target_s_min: 120           # strongly coloured pixels = cubes, not obstacles
+    blocked_threshold: 0.35     # > 35% not floor -> obstacle_ahead
+    publish_debug: true         # /rover/obstacle_debug_image/compressed
+
+/rover/safety_monitor:
+  ros__parameters:
+    input_timeout: 0.5          # s without a behaviour command -> stop (then silent, teleop still works)
+    hit_threshold: 6.0          # m/s^2 horizontal acceleration jump = collision
+    hit_hold: 0.4               # s full stop after a hit
+    settle_time: 0.5            # s after a start/stop/turn change: ignore acceleration spikes (own jerk)
+    calib_time: 2.0             # s — robot must stand still at launch
+    stall_time: 3.0             # s turning commanded but no rotation -> STUCK (behaviours boost turn power first)
+    stall_rate: 0.15            # rad/s
+    forward_stuck_time: 2.0     # s driving forward while the camera image does not change -> STUCK
+    motion_min: 1.2             # image_motion below this = not moving (robot still measured 0.27, max 0.31)
+    imu_up_axis: "+y"           # robot axes in phone axes (gravity is on +y)
+    imu_forward_axis: "-z"      # phone camera looks forward -> robot forward = phone -z
+    imu_right_axis: "+x"
+    rate: 20.0
+
+/rover/go_to_color_server:
+  ros__parameters:
+    stop_distance: 0.30         # m — default when the goal gives 0
+    distance_tolerance: 0.04
+    kp_linear: 0.8              # (m/s) per m
+    max_linear: 0.15            # m/s
+    kp_angular: 1.5             # (rad/s) per rad of bearing
+    max_angular: 2.0            # rad/s
+    bearing_deadband: 0.05      # rad
+    lost_timeout: 0.7           # s
+    confirm_frames: 3           # a cube must be seen 3 frames in a row before it counts (no flicker)
+    reached_frames: 5           # "reached" only after 5 close readings in a row
+    max_jump: 0.4               # >40% distance jump while following = another object -> ignored
+    # look around FIRST: 8 stops x 45 deg = 360 deg, gyro-measured. 2.5 rad/s = wheel 0.21 m/s =
+    # motor duty ~0.54 (1.5 rad/s = duty 0.47 was too weak: "turn commanded but gyro sees 0")
+    scan_angular: 2.5           # rad/s for scan and turn-to-mark
+    scan_step_deg: 45.0
+    look_time: 0.6              # s standing still per stop (sharp image)
+    turn_tolerance_deg: 10.0    # facing the IMU mark within this
+    # never gives up: nothing seen in 360 deg -> SEARCH (drive to a new spot, further each time) -> SCAN
+    search_speed: 0.12          # m/s
+    search_time: 3.0            # s first search drive (+50% per extra scan, max x3)
+    # turn power boost + recovery (shared names with explore_room_server)
+    turn_boost_max: 6.0         # rad/s ceiling (duty ~0.78) when the gyro sees no rotation
+    turn_boost_step: 0.75       # rad/s added every turn_boost_after s without rotation
+    turn_boost_after: 0.4
+    turn_give_up_after: 1.2     # s at full power with no rotation -> this turn is blocked
+    recover_speed: 0.12         # m/s blind back-off
+    recover_back_time: 0.6      # s first back-off (+50% per attempt)
+    recover_turn_deg: 70.0      # turn this much after backing off (gyro); other side if blocked
+    recover_attempts: 5         # then STUCK: rest stuck_pause s, ask for help, try again
+    stuck_pause: 3.0
+    imu_up_axis: "+y"
+
+/rover/explore_room_server:
+  ros__parameters:
+    cruise_speed: 0.12          # m/s
+    turn_speed: 2.5             # rad/s (1.5 was too weak to turn in place)
+    min_turn_deg: 30.0          # turn at least this much when avoiding
+    clear_time: 0.3             # s corridor free before driving again
+    turn_boost_max: 6.0
+    turn_boost_step: 0.75
+    turn_boost_after: 0.4
+    turn_give_up_after: 1.2
+    recover_speed: 0.12         # m/s blind back-off
+    recover_back_time: 0.6      # s first back-off (+50% per attempt)
+    recover_turn_deg: 90.0      # then turn away (gyro); other side if blocked
+    recover_attempts: 5
+    stuck_pause: 3.0
+    imu_up_axis: "+y"

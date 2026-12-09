@@ -1,0 +1,13 @@
+# Goal: find a coloured object and drive to it.
+string color                      # red | orange | yellow | green | blue
+float32 stop_distance             # m from the object; 0 = use the server's parameter
+---
+# Result
+bool reached
+float32 final_distance            # m (0 if never seen)
+string message
+---
+# Feedback (~5 Hz)
+string state                      # SCAN | TURN_TO | FOLLOW | RECOVER
+float32 distance                  # m to the object (0 = not visible)
+float32 bearing_deg               # + = object to the right

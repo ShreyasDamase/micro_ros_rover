@@ -1,0 +1,13 @@
+# Goal: wander around the room without hitting things.
+float32 duration                  # s; 0 = until cancelled
+---
+# Result
+float32 explored_time             # s
+uint32 obstacle_turns             # how often it turned away from an obstacle
+uint32 hits                       # collisions detected by the IMU
+---
+# Feedback (~2 Hz)
+string state                      # CRUISE | AVOID | RECOVER
+float32 elapsed                   # s
+uint32 obstacle_turns
+uint32 hits
